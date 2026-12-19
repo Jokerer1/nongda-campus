@@ -43,11 +43,12 @@ flutter build apk --release --target-platform android-arm64
 ```
 lib/                       应用代码（core/ 注册表与控制器，features/ 各功能）
 third_party/nongda_core    业务 SDK（纯 Dart，vendored；源自 chilleast_core）
-server/                    更新 / 反馈 / 统计服务（Python 标准库；deploy.ps1 里的服务器与路径为占位符）
 tools/                     架构边界检查、pub 代理脚本
 docs/                      架构说明与接口契约
 test/                      flutter test 用例
 ```
+
+> 服务端实现不随本仓库公开；接口契约见 docs/更新与反馈_接口契约.md，可按契约自行实现。
 
 ## 凭据与隐私
 

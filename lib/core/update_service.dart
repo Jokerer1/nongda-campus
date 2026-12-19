@@ -139,7 +139,7 @@ class UpdateService {
     'https://gh-proxy.com/',
   ];
 
-  /// 自建下载别名（nginx `/nongda/download/` → `/opt/nongda/apk/`）：
+  /// 自建下载别名（nginx `/nongda/download/` → `APK 目录`）：
   /// 实测 gh-proxy 反代不稳定（1–130 KB/s）、GitHub 直连会被 302 重定向卡住，
   /// 校园网下拉自建 VPS 0.4–1.9 MB/s 最稳。优先走自建，再直连，最后反代兜底。
   static String _siteDownloadUrl(VersionInfo info) {
