@@ -14,7 +14,7 @@
 
 ## 下载
 
-- 自建下载页：https://fufubot.xyz/nongda/download/
+- 下载页（自建镜像 + GitHub 备用）：https://fufubot.xyz/dl/nongda/
 - GitHub Releases：https://github.com/Jokerer1/nongda-downloads/releases
 
 仅提供 `arm64-v8a` APK（minSdk 24 / targetSdk 36）。
