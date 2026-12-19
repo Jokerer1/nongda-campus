@@ -77,5 +77,5 @@ test/                      flutter test 用例
 
 ## 致谢
 
-- 自在东湖（ChillEast）与 chilleast_core 作者 SoilZhu
+- 自在东湖（ChillEast）与 chilleast_core 作者 [@SoilZhu](https://github.com/SoilZhu)
 - Flutter 社区与各开源依赖包的作者
