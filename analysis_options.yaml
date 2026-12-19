@@ -1,0 +1,19 @@
+include: package:flutter_lints/flutter.yaml
+
+analyzer:
+  errors:
+    invalid_annotation_target: ignore
+    # Flutter 3.47 起把 package:flutter/material.dart 整体标了 @Deprecated，
+    # 指向还没进 SDK 的 material_ui 包。等官方迁移路径落地再整体换，
+    # 现在逐个 import 加 ignore 只是噪声。
+    deprecated_member_use: ignore
+  exclude:
+    - build/**
+    - android/**
+    # vendored SDK：上游代码风格与本地 lint 不一致，不该由本工程治理。
+    - third_party/**
+
+linter:
+  rules:
+    prefer_single_quotes: true
+    avoid_print: true

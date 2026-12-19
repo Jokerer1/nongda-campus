@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <cache-path name="nongda_cache" path="." />
+    <files-path name="nongda_files" path="." />
+    <external-files-path name="nongda_external" path="." />
+</paths>

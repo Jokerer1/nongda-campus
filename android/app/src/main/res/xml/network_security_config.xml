@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  默认禁止明文（base-config = false，保留系统证书链）。仅对校方明文域放行：
+  hunau.edu.cn 及子域、chaoxing.com 及子域，以及 SAM 自助服务 302 跳转到的内网
+  10.100.0.11:8080（WALLS W-25，不放行会触发 ERR_CLEARTEXT_NOT_PERMITTED）。
+  fysso.chaoxing.com / v1.chaoxing.com 已被 chaoxing.com 含子域覆盖，不再单列。
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="true">hunau.edu.cn</domain>
+        <domain includeSubdomains="true">chaoxing.com</domain>
+        <domain includeSubdomains="false">10.100.0.11</domain>
+    </domain-config>
+</network-security-config>

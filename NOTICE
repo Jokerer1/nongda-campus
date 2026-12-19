@@ -1,0 +1,34 @@
+# 农大校园 · 第三方组件与许可声明 / NOTICE
+
+本项目（农大校园 / com.joker.nongda）包含或链接以下第三方组件，其版权归各自作者所有，
+并按其各自许可发布。本项目自身的代码以 MIT 许可发布，见根目录 LICENSE。
+
+## 上游项目：自在东湖（ChillEast）
+
+- 仓库：https://github.com/SoilZhu/ChillEast
+- 许可：MIT License，Copyright (c) 2026 SoilZhu
+- 商标：ChillEast / 自在东湖 的名称、Logo、标识与域名不在 MIT 授权范围内，详见上游 TRADEMARK.md
+
+## nongda_core（third_party/nongda_core，源自 chilleast_core）
+
+- 上游：https://github.com/SoilZhu/chilleast_core
+- 许可：MIT License，Copyright (c) 2026 SoilZhu
+- 完整许可文本见 third_party/nongda_core/LICENSE；再分发时须保留该版权声明与许可文本。
+- 包名修改与 vendoring 说明见 third_party/nongda_core/VENDOR.md
+
+## Dart / Flutter 依赖
+
+以下直接依赖分别遵循其包内 LICENSE（以各包发布版本的 LICENSE 为准）：
+
+- flutter / flutter_test（Flutter SDK，BSD-3-Clause）
+- flutter_secure_storage
+- dio
+- excel
+- path_provider
+- encrypt
+- webview_flutter
+- webview_flutter_android
+- flutter_lints
+
+对应版本见 pubspec.lock。各包的完整许可文本可在 pub.dev 对应版本页面或
+本地 pub cache 中该包的 LICENSE 文件查看。

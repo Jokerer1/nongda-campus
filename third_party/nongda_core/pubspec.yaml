@@ -1,0 +1,23 @@
+name: nongda_core
+description: Pure-Dart campus service SDK for 农大校园 (HUNAU).
+version: 0.2.0
+publish_to: none
+
+environment:
+  sdk: ^3.6.0
+
+dependencies:
+  cookie_jar: ^4.0.8
+  crypto: ^3.0.3
+  dio: ^5.4.0
+  dio_cookie_manager: ^3.1.1
+  encrypt: ^5.0.3
+  fast_gbk: ^1.0.0
+  html: ^0.15.4
+  intl: ^0.20.2
+  meta: ^1.11.0
+  pointycastle: ^3.7.4
+
+dev_dependencies:
+  lints: ^3.0.0
+  test: ^1.24.0
