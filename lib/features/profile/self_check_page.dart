@@ -2,10 +2,12 @@ import 'dart:io';
 
 import 'package:nongda_core/nongda_core.dart';
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:nongda/app.dart';
 import 'package:nongda/core/campus_controller.dart' show humanize;
+import 'package:nongda/core/log_redactor.dart';
 import 'package:nongda/core/semester_picker.dart';
 import 'package:nongda/theme/app_theme.dart';
 import 'package:nongda/features/profile/funding_probe.dart';
@@ -298,13 +300,13 @@ class _SelfCheckPageState extends State<SelfCheckPage> {
     );
   }
 
-  /// 把整份自检结果落到应用私有目录，[adb pull] 一次就能拿到全文，
-  /// 省掉「截图—滚动—再截图」这种看不全的取证方式。
+  /// 仅调试构建把脱敏后的自检结果落到应用私有目录。
   Future<void> _dumpReport() async {
+    if (!kDebugMode) return;
     try {
-      final dir = await getExternalStorageDirectory();
-      if (dir == null) return;
-      await File('${dir.path}/selfcheck.txt').writeAsString(_reportText());
+      final dir = await getApplicationDocumentsDirectory();
+      await File('${dir.path}/selfcheck.txt')
+          .writeAsString(redactSensitiveText(_reportText()));
     } catch (_) {}
   }
 
