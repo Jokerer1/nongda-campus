@@ -6,6 +6,7 @@ import 'package:dio/dio.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'app_info.dart';
+import 'log_redactor.dart';
 
 /// 崩溃上报 + 最近错误日志环形缓冲。
 ///
@@ -62,11 +63,11 @@ class CrashReporter {
     }
   }
 
-  /// 追加一条日志到内存环形缓冲 + 落盘（不含密码/cookie）。
+  /// 追加一条日志到内存环形缓冲 + 落盘（自动脱敏常见密码/Cookie/Token）。
   static void log(String line) {
     try {
       final ts = DateTime.now().toString().padLeft(19, '0').substring(0, 19);
-      final entry = '[$ts] $line';
+      final entry = '[$ts] ${redactSensitiveText(line)}';
       _logs.add(entry);
       _trimLogs();
       final file = _logFile;
@@ -116,8 +117,10 @@ class CrashReporter {
     String page = '',
   }) {
     try {
-      final msg = message.length > 500 ? message.substring(0, 500) : message;
-      final st = stack.length > 8000 ? stack.substring(0, 8000) : stack;
+      final cleanMsg = redactSensitiveText(message);
+      final cleanStack = redactSensitiveText(stack);
+      final msg = cleanMsg.length > 500 ? cleanMsg.substring(0, 500) : cleanMsg;
+      final st = cleanStack.length > 8000 ? cleanStack.substring(0, 8000) : cleanStack;
       log('ERROR [$context] $msg${st.isEmpty ? '' : '\n$st'}');
       final entry = <String, dynamic>{
         'clientId': AppInfo.uuidV4(),

@@ -7,6 +7,7 @@ import 'package:dio/dio.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'app_info.dart';
+import 'log_redactor.dart';
 
 /// 统计上报：内存队列，20 条 / 60s / paused / 到 200 条时批量 POST。
 /// 网络失败静默写入 `telemetry_queue.jsonl`（上限 200）下次启动补发。
@@ -90,10 +91,9 @@ class Telemetry {
     try {
       String code = '';
       if (error is CampusException) code = error.code ?? '';
-      final msg = error
-          .toString()
-          .replaceAll(RegExp(r'\s+'), ' ')
-          .trim();
+      final msg = redactSensitiveText(
+        error.toString().replaceAll(RegExp(r'\s+'), ' ').trim(),
+      );
       track(
         'api_error',
         page: page,
