@@ -5,6 +5,7 @@ import 'package:dio/dio.dart';
 
 import 'app_info.dart';
 import 'crash_reporter.dart';
+import 'log_redactor.dart';
 
 /// 反馈接口封装：POST /api/feedback、GET /api/feedback/mine?deviceId=。
 class FeedbackService {
@@ -21,6 +22,44 @@ class FeedbackService {
         sendTimeout: const Duration(seconds: 15),
       ));
 
+  /// 构造反馈请求体（默认不附带学号与姓名，且日志强制脱敏）。
+  static Map<String, dynamic> buildPayload({
+    required String title,
+    required String description,
+    String contact = '',
+    String studentId = '',
+    String name = '',
+    String page = '',
+    List<Uint8List> images = const [],
+    bool attachLogs = true,
+    bool attachIdentity = false,
+    String? rawLog,
+  }) {
+    final logText = attachLogs
+        ? redactSensitiveText(rawLog ?? CrashReporter.recentLogs(maxLines: 100))
+        : '';
+    return <String, dynamic>{
+      'deviceId': AppInfo.deviceId,
+      'sessionId': AppInfo.sessionId,
+      'versionName': AppInfo.versionName,
+      'versionCode': AppInfo.versionCode,
+      'model': AppInfo.model,
+      'os': AppInfo.os,
+      'androidSdk': AppInfo.androidSdk,
+      'studentId': attachIdentity ? studentId : '',
+      'name': attachIdentity ? name : '',
+      'title': title,
+      'content': description,
+      'contact': contact,
+      'page': page,
+      'images': [
+        for (var i = 0; i < images.length; i++)
+          {'name': 'shot${i + 1}.jpg', 'dataBase64': base64Encode(images[i])},
+      ],
+      'log': logText,
+    };
+  }
+
   /// 提交反馈，返回回执号（FB-...）；失败抛 [FeedbackException]。
   static Future<String> submit({
     required String title,
@@ -31,28 +70,20 @@ class FeedbackService {
     String page = '',
     List<Uint8List> images = const [],
     bool attachLogs = true,
+    bool attachIdentity = false,
   }) async {
     try {
-      final body = <String, dynamic>{
-        'deviceId': AppInfo.deviceId,
-        'sessionId': AppInfo.sessionId,
-        'versionName': AppInfo.versionName,
-        'versionCode': AppInfo.versionCode,
-        'model': AppInfo.model,
-        'os': AppInfo.os,
-        'androidSdk': AppInfo.androidSdk,
-        'studentId': studentId,
-        'name': name,
-        'title': title,
-        'content': description,
-        'contact': contact,
-        'page': page,
-        'images': [
-          for (var i = 0; i < images.length; i++)
-            {'name': 'shot${i + 1}.jpg', 'dataBase64': base64Encode(images[i])},
-        ],
-        'log': attachLogs ? CrashReporter.recentLogs(maxLines: 100) : '',
-      };
+      final body = buildPayload(
+        title: title,
+        description: description,
+        contact: contact,
+        studentId: studentId,
+        name: name,
+        page: page,
+        images: images,
+        attachLogs: attachLogs,
+        attachIdentity: attachIdentity,
+      );
       final resp = await _dio().post(
         '$baseUrl/api/feedback',
         data: jsonEncode(body),
