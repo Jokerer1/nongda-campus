@@ -7,8 +7,32 @@ import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'package:nongda/app.dart';
+import 'package:nongda/core/log_redactor.dart';
 import 'package:nongda/core/ui.dart';
 import 'package:nongda/features/webapp/webapp_page.dart';
+
+/// 校验缴费大厅 OAuth 授权地址：必须为 HTTPS 且限定在超星或农大域名。
+bool isAllowedFinpayAuthorizeUrl(String raw) {
+  final uri = Uri.tryParse(raw.trim());
+  if (uri == null || uri.scheme.toLowerCase() != 'https') return false;
+  final host = uri.host.toLowerCase();
+  if (host.isEmpty) return false;
+  return host == 'auth.chaoxing.com' ||
+      host.endsWith('.chaoxing.com') ||
+      host == 'hunau.edu.cn' ||
+      host.endsWith('.hunau.edu.cn');
+}
+
+/// 校验换票后的缴费大厅目标地址：必须为 HTTPS、农大域名且含 middle_page 与 token。
+bool isAllowedFinpayTargetUrl(String raw) {
+  final uri = Uri.tryParse(raw.trim());
+  if (uri == null || uri.scheme.toLowerCase() != 'https') return false;
+  final host = uri.host.toLowerCase();
+  if (host != 'fin-serv1.hunau.edu.cn' && !host.endsWith('.hunau.edu.cn')) {
+    return false;
+  }
+  return raw.contains('middle_page') && raw.contains('token=');
+}
 
 /// 校园网充值（智慧湘农同款：缴费大厅 → 学生网费）。
 ///
@@ -28,20 +52,29 @@ class FinPayPage extends StatefulWidget {
 }
 
 class _FinPayPageState extends State<FinPayPage> {
-  /// 授权地址由服务端现取，客户端不再保存 OAuth 密钥等参数。
-  static const _authorizeEndpoint =
-      'https://fufubot.xyz/nongda/api/finpay/authorize';
-  static const _authorizeFailedMessage = '授权地址获取失败，请检查网络后重试';
+  /// 不再硬编码闭源第三方后端 fufubot.xyz；如需自建可编译时传入：
+  /// `--dart-define=FINPAY_AUTHORIZE_URL=https://your-host/api/finpay/authorize`
+  static const _authorizeEndpoint = String.fromEnvironment(
+    'FINPAY_AUTHORIZE_URL',
+  );
+  static const _unconfiguredMessage =
+      '已移除默认闭源第三方授权服务（fufubot.xyz）。\n'
+      '请通过智慧湘农或官方缴费大厅充值，或在构建时配置 --dart-define=FINPAY_AUTHORIZE_URL=...。';
+  static const _authorizeFailedMessage = '授权地址获取失败或域名未通过校验，请检查网络与配置后重试';
 
   String? _target;
   String? _error;
 
-  /// 向服务端请求 OAuth 授权地址；网络错误、非 200、ok!=true 或 url 为空都返回 null。
+  /// 向自建服务端请求 OAuth 授权地址；未配置、网络错误、非 200、ok!=true 或域名非法都返回 null。
   Future<String?> _fetchAuthorizeUrl(Dio dio, List<String> trail) async {
+    if (_authorizeEndpoint.trim().isEmpty) {
+      trail.add('authorize api: unconfigured');
+      return null;
+    }
     try {
       final r = await dio
           .get<dynamic>(
-            _authorizeEndpoint,
+            _authorizeEndpoint.trim(),
             options: Options(
               receiveTimeout: const Duration(seconds: 10),
               sendTimeout: const Duration(seconds: 10),
@@ -63,7 +96,12 @@ class _FinPayPageState extends State<FinPayPage> {
         trail.add('authorize api: empty url');
         return null;
       }
-      return url.trim();
+      final trimmed = url.trim();
+      if (!isAllowedFinpayAuthorizeUrl(trimmed)) {
+        trail.add('authorize api: disallowed host');
+        return null;
+      }
+      return trimmed;
     } catch (e) {
       trail.add('authorize api error: $e');
       return null;
@@ -86,6 +124,12 @@ class _FinPayPageState extends State<FinPayPage> {
     final dio = api.sessionDio.dio;
     final trail = <String>[];
     try {
+      if (_authorizeEndpoint.trim().isEmpty) {
+        if (mounted) {
+          setState(() => _error = _unconfiguredMessage);
+        }
+        return;
+      }
       // 乐观登录进来时 cookie jar 可能还没恢复，先确保登录态到位。
       await CampusScope.of(context).ensureAuthenticated();
       if (!mounted) return;
@@ -143,7 +187,7 @@ class _FinPayPageState extends State<FinPayPage> {
           break;
         }
         final next = Uri.parse(url).resolve(loc).toString();
-        if (next.contains('middle_page') && next.contains('token=')) {
+        if (isAllowedFinpayTargetUrl(next)) {
           target = next;
           break;
         }
@@ -169,7 +213,7 @@ class _FinPayPageState extends State<FinPayPage> {
       final dir = await getExternalStorageDirectory();
       if (dir == null) return;
       await File('${dir.path}/finpay_debug.txt').writeAsString(
-        '${DateTime.now().toIso8601String()} $_logText\n$line\n',
+        '${DateTime.now().toIso8601String()} $_logText\n${redactSensitiveText(line)}\n',
         mode: FileMode.append,
         flush: true,
       );
