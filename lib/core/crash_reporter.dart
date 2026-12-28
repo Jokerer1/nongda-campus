@@ -6,6 +6,7 @@ import 'package:dio/dio.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'app_info.dart';
+import 'log_redactor.dart';
 
 /// 崩溃上报 + 最近错误日志环形缓冲。
 ///
@@ -24,6 +25,37 @@ class CrashReporter {
   static File? _queueFile;
   static bool _started = false;
   static bool _flushing = false;
+  static bool _reportingEnabled = false;
+
+  /// 是否允许自动上报崩溃日志到服务端（默认关闭，随设置开关同步）。
+  static bool get reportingEnabled => _reportingEnabled;
+
+  /// 当前内存队列中待上报的崩溃数（供测试与排查使用）。
+  static int get pendingCrashCount => _queue.length;
+
+  /// 开关崩溃自动上报；关闭时立即清空待上传崩溃队列（不影响本地反馈日志）。
+  static Future<void> setReportingEnabled(bool value) async {
+    _reportingEnabled = value;
+    if (!value) {
+      _queue.clear();
+      final file = _queueFile;
+      if (file != null) {
+        try {
+          if (await file.exists()) await file.delete();
+        } catch (_) {}
+      }
+    }
+  }
+
+  static void resetForTest() {
+    _logs.clear();
+    _queue.clear();
+    _logFile = null;
+    _queueFile = null;
+    _started = false;
+    _flushing = false;
+    _reportingEnabled = false;
+  }
 
   static Future<void> init() async {
     if (_started) return;
@@ -50,9 +82,11 @@ class CrashReporter {
           }
         } catch (_) {}
       }
-      Timer(const Duration(seconds: 5), () {
-        unawaited(flushQueue());
-      });
+      if (_reportingEnabled) {
+        Timer(const Duration(seconds: 5), () {
+          unawaited(flushQueue());
+        });
+      }
     } catch (_) {}
   }
 
@@ -62,11 +96,11 @@ class CrashReporter {
     }
   }
 
-  /// 追加一条日志到内存环形缓冲 + 落盘（不含密码/cookie）。
+  /// 追加一条日志到内存环形缓冲 + 落盘（自动脱敏常见密码/Cookie/Token）。
   static void log(String line) {
     try {
       final ts = DateTime.now().toString().padLeft(19, '0').substring(0, 19);
-      final entry = '[$ts] $line';
+      final entry = '[$ts] ${redactSensitiveText(line)}';
       _logs.add(entry);
       _trimLogs();
       final file = _logFile;
@@ -116,9 +150,12 @@ class CrashReporter {
     String page = '',
   }) {
     try {
-      final msg = message.length > 500 ? message.substring(0, 500) : message;
-      final st = stack.length > 8000 ? stack.substring(0, 8000) : stack;
+      final cleanMsg = redactSensitiveText(message);
+      final cleanStack = redactSensitiveText(stack);
+      final msg = cleanMsg.length > 500 ? cleanMsg.substring(0, 500) : cleanMsg;
+      final st = cleanStack.length > 8000 ? cleanStack.substring(0, 8000) : cleanStack;
       log('ERROR [$context] $msg${st.isEmpty ? '' : '\n$st'}');
+      if (!_reportingEnabled) return;
       final entry = <String, dynamic>{
         'clientId': AppInfo.uuidV4(),
         'deviceId': AppInfo.deviceId,
@@ -153,6 +190,7 @@ class CrashReporter {
 
   /// 逐条上报本地队列；成功即从队列和文件删除。网络失败静默保留。
   static Future<void> flushQueue() async {
+    if (!_reportingEnabled) return;
     if (_flushing) return;
     if (_queue.isEmpty) return;
     _flushing = true;

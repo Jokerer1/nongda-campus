@@ -3,8 +3,10 @@ import 'package:flutter/material.dart';
 import '../../app.dart';
 import '../../core/app_info.dart';
 import '../../core/campus_controller.dart';
+import '../../core/crash_reporter.dart';
 import '../../core/remote_config.dart';
 import '../../core/semester_picker.dart';
+import '../../core/telemetry.dart';
 import '../../core/update_service.dart';
 import '../../theme/app_theme.dart';
 import '../timetable/timetable_page.dart' show weekMatches;
@@ -22,6 +24,30 @@ class ProfilePage extends StatefulWidget {
 }
 
 class _ProfilePageState extends State<ProfilePage> {
+  bool _telemetryEnabled = Telemetry.enabled;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadTelemetryPref());
+  }
+
+  Future<void> _loadTelemetryPref() async {
+    final store = CampusScope.read(context).store;
+    final enabled = await Telemetry.loadEnabled(store);
+    await CrashReporter.setReportingEnabled(enabled);
+    if (mounted) {
+      setState(() => _telemetryEnabled = enabled);
+    }
+  }
+
+  Future<void> _toggleTelemetry(bool value) async {
+    final store = CampusScope.read(context).store;
+    setState(() => _telemetryEnabled = value);
+    await Telemetry.setEnabled(value, store: store);
+    await CrashReporter.setReportingEnabled(value);
+  }
+
   Future<void> _checkUpdate(BuildContext context) async {
     final messenger = ScaffoldMessenger.of(context);
     final info = await UpdateService.checkForUpdate(manual: true);
@@ -169,6 +195,13 @@ class _ProfilePageState extends State<ProfilePage> {
           const SizedBox(height: 14),
           _SettingGroup(
             children: [
+              _SettingSwitchRow(
+                icon: Icons.privacy_tip_outlined,
+                title: '匿名统计与崩溃上报',
+                subtitle: '默认关闭；开启后仅上报脱敏日志与匿名事件',
+                value: _telemetryEnabled,
+                onChanged: _toggleTelemetry,
+              ),
               _SettingRow(
                 icon: Icons.chat_bubble_outline,
                 title: '反馈问题',
@@ -472,5 +505,61 @@ class _SettingRow extends StatelessWidget {
     );
     if (onTap == null) return row;
     return InkWell(onTap: onTap, child: row);
+  }
+}
+
+class _SettingSwitchRow extends StatelessWidget {
+  const _SettingSwitchRow({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return InkWell(
+      onTap: () => onChanged(!value),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 14),
+        child: Row(
+          children: [
+            Icon(icon, size: 18, color: Pal.ink),
+            const SizedBox(width: 11),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: theme.textTheme.bodyMedium?.copyWith(fontSize: 13.5),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: Pal.inkFaint,
+                      fontSize: 10.5,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Switch(
+              value: value,
+              onChanged: onChanged,
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }

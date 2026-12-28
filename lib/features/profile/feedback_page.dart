@@ -28,6 +28,7 @@ class _FeedbackPageState extends State<FeedbackPage> {
 
   final List<Uint8List> _images = [];
   bool _attachLogs = true;
+  bool _attachIdentity = false;
   bool _submitting = false;
   bool _picking = false;
   bool _contactLoaded = false;
@@ -131,11 +132,12 @@ class _FeedbackPageState extends State<FeedbackPage> {
         title: title,
         description: desc,
         contact: contact,
-        studentId: controller.username,
-        name: controller.realName,
+        studentId: _attachIdentity ? controller.username : '',
+        name: _attachIdentity ? controller.realName : '',
         page: widget.page,
         images: _images,
         attachLogs: _attachLogs,
+        attachIdentity: _attachIdentity,
       );
       if (!mounted) return;
       Telemetry.track('action', page: 'feedback', ok: true,
@@ -299,6 +301,18 @@ class _FeedbackPageState extends State<FeedbackPage> {
               ),
             ],
             const SizedBox(height: 6),
+            CheckboxListTile(
+              value: _attachIdentity,
+              onChanged: (v) => setState(() => _attachIdentity = v ?? false),
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              activeColor: Pal.accent,
+              title: const Text(
+                '附带学号与姓名（默认关闭，仅用于账号定位）',
+                style: TextStyle(fontSize: 12),
+              ),
+            ),
             CheckboxListTile(
               value: _attachLogs,
               onChanged: (v) => setState(() => _attachLogs = v ?? true),

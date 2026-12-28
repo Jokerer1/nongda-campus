@@ -5,6 +5,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:path_provider/path_provider.dart';
 
+import '../../core/log_redactor.dart';
 import '../../core/webvpn_hex.dart';
 
 /// 缴费平台（ehall）探针。
@@ -368,10 +369,12 @@ Future<List<(String, String)>> probePortal(CampusApi api) async {
   out.add(('门户 CAS 链路', trace.join('\n')));
 
   var dir = const <String>[];
-  try {
-    final d = await getExternalStorageDirectory();
-    if (d != null) dir = [d.path];
-  } catch (_) {}
+  if (kDebugMode) {
+    try {
+      final d = await getApplicationDocumentsDirectory();
+      dir = [d.path];
+    } catch (_) {}
+  }
   final base = dir.isEmpty ? '' : dir.first;
 
   for (final path in <String>[
@@ -403,7 +406,8 @@ Future<List<(String, String)>> probePortal(CampusApi api) async {
       if (kDebugMode && base.isNotEmpty && body.length > 200) {
         final name = path.replaceAll('/', '_');
         try {
-          await File('$base/portal$name.json').writeAsString(body);
+          await File('$base/portal$name.json')
+              .writeAsString(redactSensitiveText(body));
           out.add(('落盘', '$base/portal$name.json'));
         } catch (_) {}
       }

@@ -7,8 +7,32 @@ import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'package:nongda/app.dart';
+import 'package:nongda/core/log_redactor.dart';
 import 'package:nongda/core/ui.dart';
 import 'package:nongda/features/webapp/webapp_page.dart';
+
+/// 校验缴费大厅 OAuth 授权地址：必须为 HTTPS 且限定在超星或农大域名。
+bool isAllowedFinpayAuthorizeUrl(String raw) {
+  final uri = Uri.tryParse(raw.trim());
+  if (uri == null || uri.scheme.toLowerCase() != 'https') return false;
+  final host = uri.host.toLowerCase();
+  if (host.isEmpty) return false;
+  return host == 'auth.chaoxing.com' ||
+      host.endsWith('.chaoxing.com') ||
+      host == 'hunau.edu.cn' ||
+      host.endsWith('.hunau.edu.cn');
+}
+
+/// 校验换票后的缴费大厅目标地址：必须为 HTTPS、农大域名且含 middle_page 与 token。
+bool isAllowedFinpayTargetUrl(String raw) {
+  final uri = Uri.tryParse(raw.trim());
+  if (uri == null || uri.scheme.toLowerCase() != 'https') return false;
+  final host = uri.host.toLowerCase();
+  if (host != 'fin-serv1.hunau.edu.cn' && !host.endsWith('.hunau.edu.cn')) {
+    return false;
+  }
+  return raw.contains('middle_page') && raw.contains('token=');
+}
 
 /// 校园网充值（智慧湘农同款：缴费大厅 → 学生网费）。
 ///
@@ -27,48 +51,13 @@ class FinPayPage extends StatefulWidget {
   State<FinPayPage> createState() => _FinPayPageState();
 }
 
-class _FinPayPageState extends State<FinPayPage> {
-  /// 授权地址由服务端现取，客户端不再保存 OAuth 密钥等参数。
-  static const _authorizeEndpoint =
-      'https://fufubot.xyz/nongda/api/finpay/authorize';
-  static const _authorizeFailedMessage = '授权地址获取失败，请检查网络后重试';
+/// 缴费大厅（学生网费）超星 OAuth 公开跳转地址，直接本机发起授权，不再依赖任何第三方服务端。
+const String kFinpayAuthorizeUrl =
+    'https://auth.chaoxing.com/connect/oauth2/authorize?appid=b804767edb254209a20b1dc91ed00ace&redirect_uri=https%3A%2F%2Ffin-serv1.hunau.edu.cn%2Fcx%2FcasLogin%3FappId%3Db804767edb254209a20b1dc91ed00ace%26appKey%3D7nG0xMf21cdX8XAj%26uid%3D22073114%26fidEnc%3Da915b52ee0aa18ad%26mappId%3D4556968%26formid%3Dnull&response_type=code&scope=snsapi_base&state=128516';
 
+class _FinPayPageState extends State<FinPayPage> {
   String? _target;
   String? _error;
-
-  /// 向服务端请求 OAuth 授权地址；网络错误、非 200、ok!=true 或 url 为空都返回 null。
-  Future<String?> _fetchAuthorizeUrl(Dio dio, List<String> trail) async {
-    try {
-      final r = await dio
-          .get<dynamic>(
-            _authorizeEndpoint,
-            options: Options(
-              receiveTimeout: const Duration(seconds: 10),
-              sendTimeout: const Duration(seconds: 10),
-              responseType: ResponseType.json,
-            ),
-          )
-          .timeout(const Duration(seconds: 10));
-      final data = r.data;
-      if (r.statusCode != 200 || data is! Map) {
-        trail.add('authorize api: invalid response (${r.statusCode})');
-        return null;
-      }
-      if (data['ok'] != true) {
-        trail.add('authorize api: ok=false');
-        return null;
-      }
-      final url = data['url'];
-      if (url is! String || url.trim().isEmpty) {
-        trail.add('authorize api: empty url');
-        return null;
-      }
-      return url.trim();
-    } catch (e) {
-      trail.add('authorize api error: $e');
-      return null;
-    }
-  }
 
   @override
   void initState() {
@@ -89,16 +78,9 @@ class _FinPayPageState extends State<FinPayPage> {
       // 乐观登录进来时 cookie jar 可能还没恢复，先确保登录态到位。
       await CampusScope.of(context).ensureAuthenticated();
       if (!mounted) return;
-      final authorizeUrl = await _fetchAuthorizeUrl(dio, trail);
-      if (!mounted) return;
-      if (authorizeUrl == null) {
-        await _log(trail.join('\n'));
-        if (mounted) {
-          setState(() => _error = _authorizeFailedMessage);
-        }
-        return;
-      }
-      trail.add('authorize api: ok');
+      const authorizeUrl = kFinpayAuthorizeUrl;
+      assert(isAllowedFinpayAuthorizeUrl(authorizeUrl));
+      trail.add('authorize url: local constant');
       final ck = api.sessionDio.cookieJar.cookieHeaderFor(
         Uri.parse(authorizeUrl),
       );
@@ -143,7 +125,7 @@ class _FinPayPageState extends State<FinPayPage> {
           break;
         }
         final next = Uri.parse(url).resolve(loc).toString();
-        if (next.contains('middle_page') && next.contains('token=')) {
+        if (isAllowedFinpayTargetUrl(next)) {
           target = next;
           break;
         }
@@ -169,7 +151,7 @@ class _FinPayPageState extends State<FinPayPage> {
       final dir = await getExternalStorageDirectory();
       if (dir == null) return;
       await File('${dir.path}/finpay_debug.txt').writeAsString(
-        '${DateTime.now().toIso8601String()} $_logText\n$line\n',
+        '${DateTime.now().toIso8601String()} $_logText\n${redactSensitiveText(line)}\n',
         mode: FileMode.append,
         flush: true,
       );
