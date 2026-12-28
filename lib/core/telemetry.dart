@@ -14,6 +14,7 @@ import 'log_redactor.dart';
 /// 上报自身失败绝不调用 [track]，避免递归产生 api_error。
 class Telemetry {
   static const String baseUrl = 'https://fufubot.xyz/nongda';
+  static const String enabledKey = 'telemetry_enabled';
   static const int _batchSize = 20;
   static const int _maxQueue = 200;
 
@@ -21,15 +22,51 @@ class Telemetry {
   static Timer? _timer;
   static bool _flushing = false;
   static bool _started = false;
+  static bool _enabled = false;
+  static KeyValueStore? _store;
   static File? _queueFile;
 
+  /// 当前是否开启匿名统计（默认关闭，需用户在设置中主动开启）。
+  static bool get enabled => _enabled;
+
+  /// 当前内存队列中待发送的事件数（供测试与状态排查使用）。
+  static int get pendingCount => _queue.length;
+
+  /// 设置是否允许匿名统计；关闭时会立即清空内存和本地队列。
+  static Future<void> setEnabled(bool value, {KeyValueStore? store}) async {
+    _enabled = value;
+    final targetStore = store ?? _store;
+    if (targetStore != null) {
+      await targetStore.setString(enabledKey, value ? 'true' : 'false');
+    }
+    if (!value) {
+      _queue.clear();
+      await _rewriteQueueFile();
+    }
+  }
+
+  /// 从本地存储读取开关状态（默认 false）。
+  static Future<bool> loadEnabled(KeyValueStore store) async {
+    _store = store;
+    final raw = await store.getString(enabledKey);
+    _enabled = raw == 'true';
+    return _enabled;
+  }
+
   static Future<void> init(KeyValueStore store) async {
+    _store = store;
+    await loadEnabled(store);
     if (_started) return;
     _started = true;
     try {
       final dir = await getApplicationDocumentsDirectory();
       _queueFile = File('${dir.path}/telemetry_queue.jsonl');
-      if (await _queueFile!.exists()) {
+      if (!_enabled) {
+        _queue.clear();
+        if (await _queueFile!.exists()) {
+          await _queueFile!.delete();
+        }
+      } else if (await _queueFile!.exists()) {
         final lines = await _queueFile!.readAsLines();
         for (final line in lines) {
           if (line.trim().isEmpty) continue;
@@ -46,10 +83,23 @@ class Telemetry {
     _timer = Timer.periodic(const Duration(seconds: 60), (_) {
       unawaited(flush());
     });
-    // 上次启动遗留的队列，延迟补发。
-    Timer(const Duration(seconds: 5), () {
-      unawaited(flush());
-    });
+    // 上次启动遗留的队列，延迟补发（仅在用户开启统计时执行）。
+    if (_enabled) {
+      Timer(const Duration(seconds: 5), () {
+        unawaited(flush());
+      });
+    }
+  }
+
+  static void resetForTest() {
+    _timer?.cancel();
+    _timer = null;
+    _flushing = false;
+    _started = false;
+    _enabled = false;
+    _store = null;
+    _queueFile = null;
+    _queue.clear();
   }
 
   static void dispose() {
@@ -64,6 +114,7 @@ class Telemetry {
     int? ms,
     Map<String, dynamic>? props,
   }) {
+    if (!_enabled) return;
     try {
       final item = <String, dynamic>{
         't': DateTime.now().millisecondsSinceEpoch,
@@ -121,6 +172,7 @@ class Telemetry {
   }
 
   static Future<void> flush() async {
+    if (!_enabled) return;
     if (_flushing) return;
     if (_queue.isEmpty) return;
     _flushing = true;

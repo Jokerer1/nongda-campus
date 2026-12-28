@@ -68,6 +68,8 @@ class _NongdaAppState extends State<NongdaApp> with WidgetsBindingObserver {
   Future<void> _initServices() async {
     try {
       await AppInfo.init(_controller.store);
+      final telemetryEnabled = await Telemetry.loadEnabled(_controller.store);
+      await CrashReporter.setReportingEnabled(telemetryEnabled);
       await CrashReporter.init();
       await Telemetry.init(_controller.store);
       await RemoteConfig.instance.init(_controller.store);
