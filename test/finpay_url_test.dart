@@ -11,6 +11,10 @@ void main() {
         isTrue,
       );
       expect(
+        isAllowedFinpayAuthorizeUrl(kFinpayAuthorizeUrl),
+        isTrue,
+      );
+      expect(
         isAllowedFinpayAuthorizeUrl(
           'https://fin-serv1.hunau.edu.cn/cx/casLogin?code=abc',
         ),

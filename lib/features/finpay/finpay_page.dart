@@ -51,62 +51,13 @@ class FinPayPage extends StatefulWidget {
   State<FinPayPage> createState() => _FinPayPageState();
 }
 
-class _FinPayPageState extends State<FinPayPage> {
-  /// 不再硬编码闭源第三方后端 fufubot.xyz；如需自建可编译时传入：
-  /// `--dart-define=FINPAY_AUTHORIZE_URL=https://your-host/api/finpay/authorize`
-  static const _authorizeEndpoint = String.fromEnvironment(
-    'FINPAY_AUTHORIZE_URL',
-  );
-  static const _unconfiguredMessage =
-      '已移除默认闭源第三方授权服务（fufubot.xyz）。\n'
-      '请通过智慧湘农或官方缴费大厅充值，或在构建时配置 --dart-define=FINPAY_AUTHORIZE_URL=...。';
-  static const _authorizeFailedMessage = '授权地址获取失败或域名未通过校验，请检查网络与配置后重试';
+/// 缴费大厅（学生网费）超星 OAuth 公开跳转地址，直接本机发起授权，不再依赖任何第三方服务端。
+const String kFinpayAuthorizeUrl =
+    'https://auth.chaoxing.com/connect/oauth2/authorize?appid=b804767edb254209a20b1dc91ed00ace&redirect_uri=https%3A%2F%2Ffin-serv1.hunau.edu.cn%2Fcx%2FcasLogin%3FappId%3Db804767edb254209a20b1dc91ed00ace%26appKey%3D7nG0xMf21cdX8XAj%26uid%3D22073114%26fidEnc%3Da915b52ee0aa18ad%26mappId%3D4556968%26formid%3Dnull&response_type=code&scope=snsapi_base&state=128516';
 
+class _FinPayPageState extends State<FinPayPage> {
   String? _target;
   String? _error;
-
-  /// 向自建服务端请求 OAuth 授权地址；未配置、网络错误、非 200、ok!=true 或域名非法都返回 null。
-  Future<String?> _fetchAuthorizeUrl(Dio dio, List<String> trail) async {
-    if (_authorizeEndpoint.trim().isEmpty) {
-      trail.add('authorize api: unconfigured');
-      return null;
-    }
-    try {
-      final r = await dio
-          .get<dynamic>(
-            _authorizeEndpoint.trim(),
-            options: Options(
-              receiveTimeout: const Duration(seconds: 10),
-              sendTimeout: const Duration(seconds: 10),
-              responseType: ResponseType.json,
-            ),
-          )
-          .timeout(const Duration(seconds: 10));
-      final data = r.data;
-      if (r.statusCode != 200 || data is! Map) {
-        trail.add('authorize api: invalid response (${r.statusCode})');
-        return null;
-      }
-      if (data['ok'] != true) {
-        trail.add('authorize api: ok=false');
-        return null;
-      }
-      final url = data['url'];
-      if (url is! String || url.trim().isEmpty) {
-        trail.add('authorize api: empty url');
-        return null;
-      }
-      final trimmed = url.trim();
-      if (!isAllowedFinpayAuthorizeUrl(trimmed)) {
-        trail.add('authorize api: disallowed host');
-        return null;
-      }
-      return trimmed;
-    } catch (e) {
-      trail.add('authorize api error: $e');
-      return null;
-    }
-  }
 
   @override
   void initState() {
@@ -124,25 +75,12 @@ class _FinPayPageState extends State<FinPayPage> {
     final dio = api.sessionDio.dio;
     final trail = <String>[];
     try {
-      if (_authorizeEndpoint.trim().isEmpty) {
-        if (mounted) {
-          setState(() => _error = _unconfiguredMessage);
-        }
-        return;
-      }
       // 乐观登录进来时 cookie jar 可能还没恢复，先确保登录态到位。
       await CampusScope.of(context).ensureAuthenticated();
       if (!mounted) return;
-      final authorizeUrl = await _fetchAuthorizeUrl(dio, trail);
-      if (!mounted) return;
-      if (authorizeUrl == null) {
-        await _log(trail.join('\n'));
-        if (mounted) {
-          setState(() => _error = _authorizeFailedMessage);
-        }
-        return;
-      }
-      trail.add('authorize api: ok');
+      const authorizeUrl = kFinpayAuthorizeUrl;
+      assert(isAllowedFinpayAuthorizeUrl(authorizeUrl));
+      trail.add('authorize url: local constant');
       final ck = api.sessionDio.cookieJar.cookieHeaderFor(
         Uri.parse(authorizeUrl),
       );
